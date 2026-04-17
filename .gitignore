@@ -1,0 +1,22 @@
+# ── Secrets / local config ────────────────────────────────────────────────────
+src/api/local.settings.json
+src/web/.env.local
+src/web/.env.*.local
+infra/parameters/*.local.bicepparam
+
+# ── Build outputs ─────────────────────────────────────────────────────────────
+src/api/bin/
+src/api/obj/
+src/api/publish/
+src/web/node_modules/
+src/web/dist/
+
+# ── IDE / OS ──────────────────────────────────────────────────────────────────
+.vs/
+.vscode/settings.json
+*.user
+.DS_Store
+Thumbs.db
+
+# ── Azure Developer CLI ───────────────────────────────────────────────────────
+.azure/

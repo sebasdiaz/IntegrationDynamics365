@@ -1,0 +1,110 @@
+# =============================================================================
+# DualWriteMapper — CI/CD Pipeline
+#
+# Triggers:
+#   push to main  → build + deploy to production SWA
+#   pull_request  → build + deploy to SWA preview environment
+#   PR closed     → tear down SWA preview environment
+#
+# Required GitHub Secrets:
+#   AZURE_STATIC_WEB_APPS_API_TOKEN  — from: az deployment group show ... outputs.deploymentToken
+# =============================================================================
+
+name: Azure Static Web Apps CI/CD
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+    branches:
+      - main
+
+env:
+  DOTNET_VERSION: '8.0.x'
+  NODE_VERSION: '20'
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # Build + Deploy (on push to main OR open/sync PR)
+  # ---------------------------------------------------------------------------
+  build_and_deploy:
+    name: Build and Deploy
+    runs-on: ubuntu-latest
+    if: >
+      github.event_name == 'push' ||
+      (github.event_name == 'pull_request' && github.event.action != 'closed')
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: true
+          lfs: false
+
+      # ── .NET Functions ────────────────────────────────────────────────────
+      - name: Setup .NET ${{ env.DOTNET_VERSION }}
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('src/api/**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Restore .NET dependencies
+        run: dotnet restore src/api/DualWriteMapper.Api.csproj
+
+      - name: Build & Publish Azure Functions
+        run: |
+          dotnet publish src/api/DualWriteMapper.Api.csproj \
+            --configuration Release \
+            --output src/api/publish \
+            --no-restore
+
+      # ── React Frontend (built by the SWA action) ──────────────────────────
+      # The azure/static-web-apps-deploy action runs `npm ci && npm run build`
+      # inside app_location automatically. We only pre-build the .NET API.
+
+      # ── Deploy to Azure Static Web Apps ──────────────────────────────────
+      - name: Deploy to Azure Static Web Apps
+        id: swa_deploy
+        uses: Azure/static-web-apps-deploy@v1
+        with:
+          azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
+          repo_token: ${{ secrets.GITHUB_TOKEN }}
+          action: upload
+          #
+          # app_location: source root of the React app (SWA action runs npm build here)
+          app_location: src/web
+          # output_location: relative to app_location, where Vite outputs the build
+          output_location: dist
+          # api_location: pre-built .NET publish output (skip_api_build=true below)
+          api_location: src/api/publish
+          skip_api_build: true
+          # Production environment config
+          production_branch: main
+
+      - name: Print deployed URL
+        if: steps.swa_deploy.outputs.static_web_app_url != ''
+        run: echo "Deployed to ${{ steps.swa_deploy.outputs.static_web_app_url }}"
+
+  # ---------------------------------------------------------------------------
+  # Close PR preview environment
+  # ---------------------------------------------------------------------------
+  close_preview:
+    name: Close PR Preview
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request' && github.event.action == 'closed'
+
+    steps:
+      - name: Close Pull Request Environment
+        uses: Azure/static-web-apps-deploy@v1
+        with:
+          azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
+          action: close
+          app_location: src/web

@@ -1,0 +1,23 @@
+# Azure Developer CLI (azd) configuration
+# Deploy with: azd up
+# Provision only: azd provision
+# Deploy code only: azd deploy
+
+name: dual-write-mapper
+
+infra:
+  provider: bicep
+  path: infra
+  module: main
+
+services:
+  web:
+    project: ./src/web
+    language: ts
+    host: staticwebapp
+    dist: dist
+
+  api:
+    project: ./src/api
+    language: dotnet
+    host: function

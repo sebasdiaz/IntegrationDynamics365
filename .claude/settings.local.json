@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "mcp__plugin_azure_azure__get_azure_bestpractices",
+      "mcp__plugin_azure_azure__bicepschema"
+    ]
+  }
+}
